@@ -12,7 +12,7 @@ try { Object.assign(ui, JSON.parse(localStorage.getItem('kraft-ui') || '{}')); }
 const keepUi = () => { try { localStorage.setItem('kraft-ui', JSON.stringify({ focus: ui.focus, min: ui.min, eq: ui.eq, plan: ui.plan })); } catch {} };
 const P = () => st.profile, S = () => Store.list(), A = () => st.active;
 const eqNow = () => ui.eq || { ...P().eq };
-const cat = id => EXM[id] || MOB.by[id];
+const cat = id => EXM[id] || MOB.by[id] || (id === 'rad' ? Rad.fig : undefined);
 const fname = f => f.map(x => FOCUS[x]?.n || x).join(' + ');
 
 // ---------- Gewichte in Worten ----------
@@ -36,6 +36,7 @@ function frame(t) {
   for (const e of list) {
     if (sheet && !e.closest('#sheet')) continue;
     const x = cat(e.dataset.anim); if (!x || x.hold) continue;
+    if (x.cyc) { const a = clock / 1000 * 4.2; e.querySelector('.fig').innerHTML = Fig.inner(x, Rad.pose(a), { props: [['bike', a]] }); continue; }
     const c = (clock % 3800) / 3800, k0 = c < .1 ? 0 : c < .45 ? (c - .1) / .35 : c < .6 ? 1 : c < .95 ? 1 - (c - .6) / .35 : 0, k = k0 * k0 * (3 - 2 * k0);
     e.querySelector('.fig').innerHTML = Fig.inner(x, Fig.mix(x.a, x.b, k));
   }
@@ -138,7 +139,7 @@ function vHome() {
   if (!P().ready) return vSetup();
   const last = S().at(-1), eq = eqNow();
   return `<div class="stage hero" ${ui.focus.length ? `data-anim="${FOCUS[ui.focus.at(-1)].ex}"` : 'data-anim="squat"'}><h1>Was trainierst du heute?</h1>${Fig.svg(EXM[ui.focus.length ? FOCUS[ui.focus.at(-1)].ex : 'squat'], 'a')}</div>
-  <div class="in"><section><h2>Bereiche</h2><p class="mute">Du kannst mehrere kombinieren.${last ? ` Zuletzt am ${dstr(last.end)}: ${esc(fname(last.focus))}.` : ''}</p>
+  <div class="in">${bikeCard()}<section><h2>Krafttraining</h2><p class="mute">Du kannst mehrere kombinieren.${last ? ` Zuletzt am ${dstr(last.end)}: ${esc(fname(last.focus))}.` : ''}</p>
   <div class="tiles">${Object.entries(FOCUS).map(([k, f]) => `<button class="tile" data-a="focus:${k}" aria-pressed="${ui.focus.includes(k)}"><i>${IC.ok}</i>${Fig.svg(EXM[f.ex], f.at)}<b>${f.n}</b></button>`).join('')}</div></section>
   <section><h2>Dauer</h2><div class="chips">${[30, 45, 60, 75].map(m => chip('min:' + m, ui.min === m, m + ' min')).join('')}</div><p class="mute sm">Inklusive je 5 Minuten Aufwärmen und Dehnen.</p></section>
   <section><h2>Heute verfügbar</h2><div class="chips">${Object.keys(EQ).filter(k => k !== 'rack' && P().eq[k]).map(k => chip('eq:' + k, eq[k], EQ[k])).join('')}</div><p class="mute sm">Eigengewicht ist immer dabei.</p></section>
@@ -217,6 +218,36 @@ function drawChart() {
 }
 const chartRO = new ResizeObserver(() => drawChart());
 
+// ---------- Radtraining ----------
+const dlong = (d, o = { weekday: 'long', day: 'numeric', month: 'long' }) => new Date(d + 'T12:00').toLocaleDateString('de-AT', o);
+const nextRide = () => st.bike.plan?.days.find(d => d.d >= Rad.today() && !st.bike.done[d.d]);
+const when = d => { const n = Rad.diff(Rad.today(), d); return n === 0 ? 'Heute' : n === 1 ? 'Morgen' : n === -1 ? 'Gestern' : dlong(d); };
+function wkNow() { const w = Rad.weeks(st.bike.plan), n = nextRide(); return n ? w.findIndex(x => x.days.includes(n)) : w.length - 1; }
+function bikeCard() {
+  const n = nextRide(), p = st.bike.plan;
+  return `<button class="bikec" data-a="bike"><span class="bf">${Fig.svg(Rad.fig, 'a')}</span><span class="bt"><b>Radtraining</b><span>${n ? `${when(n.d)}: ${esc(n.t)}` : p ? 'Du bist am Ende deines Plans.' : 'Plan einspielen und Fahrten abhaken'}</span></span></button>`;
+}
+function ride(d) {
+  const b = st.bike, hf = Rad.hfNow(b), on = !!b.done[d.d], zones = d.hf.some(x => /\{/.test(x));
+  return `<article class="ride k-${d.k}"><div class="rh"><div><b>${when(d.d)}</b>${/^(Heute|Morgen|Gestern)$/.test(when(d.d)) ? `<span class="mute sm">${dlong(d.d)}</span>` : ''}</div>${d.k !== 'norm' ? `<span class="tag">${Rad.KIND[d.k]}</span>` : ''}</div>
+  <p class="rt">${esc(d.t)}</p><dl><dt>Trittfrequenz</dt><dd>${d.tf.map(esc).join('<br>')}</dd><dt>Puls${zones && !hf ? ' (Beispiel)' : ''}</dt><dd>${d.hf.map(x => esc(Rad.hfText(x, hf || 160))).join('<br>')}</dd></dl>
+  <div class="${d.kraft ? 'row2' : ''}"><button class="btn ${on ? 'okb' : 'sec'}" data-a="ride:${d.d}" aria-pressed="${on}">${on ? 'Erledigt' : 'Abhaken'}</button>${d.kraft ? '<button class="btn sec" data-a="bikekraft">Kraft starten</button>' : ''}</div></article>`;
+}
+function vBike() {
+  const b = st.bike, p = b.plan, top = t => `<div class="stage hero" data-anim="rad"><h1>${t}</h1>${Fig.svg(Rad.fig, 'a')}</div>`, back = '<button class="btn sec" data-a="bikeoff">Zurück zum Krafttraining</button>';
+  if (!p) return top('Radtraining') + `<div class="in"><p>Spiel deine Plandatei ein. Danach siehst du hier jede Woche mit Aufgabe, Trittfrequenz und Puls und kannst die Fahrten abhaken.</p><button class="btn" data-a="imppl">Radplan einspielen</button>${back}</div>`;
+  const W = Rad.weeks(p), i = Math.min(ui.kw ?? wkNow(), W.length - 1), w = W[i], mx = Math.max(...W.map(x => x.km), 1), tour = p.days.find(d => d.k === 'tour'), left = tour && Rad.diff(Rad.today(), tour.d), nd = p.days.filter(d => b.done[d.d]).length, hf = Rad.hfNow(b), tests = p.days.filter(d => d.k === 'test'), kinds = [...new Set(W.map(x => x.k))];
+  return top('Radtraining') + `<div class="in"><section class="kpi"><div><div class="big">${left > 0 ? left : left === 0 ? 'Heute' : '✓'}</div><span>${left > 0 ? (left === 1 ? 'Tag' : 'Tage') + ' bis zur Tour' : left === 0 ? 'geht die Tour los' : 'Tour gestartet'}</span></div><div><div class="big">${nd}/${p.days.length}</div><span>Einheiten erledigt</span></div><div><div class="big">${hf || '–'}</div><span>Schwellen-HF</span></div></section>
+  <section><div><h2>Woche ${i + 1} von ${W.length}</h2><p class="mute">KW ${w.kw}, ${dlong(w.days[0].d, { day: 'numeric', month: 'long' })} bis ${dlong(w.days.at(-1).d, { day: 'numeric', month: 'long' })}${w.km ? `, ${w.km} km` : ''}</p></div>
+  <div><div class="wk">${W.map((x, k) => `<button data-a="kw:${k}" class="k-${x.k}" aria-label="Woche ${k + 1}, ${x.km} Kilometer, ${Rad.KIND[x.k]}" ${k === i ? 'aria-current="true"' : ''}><i style="height:${Math.max(6, x.km / mx * 100)}%"></i></button>`).join('')}</div><p class="lg">${kinds.map(k => `<span class="k-${k}"><i></i>${Rad.KIND[k]}</span>`).join('')}</p><p class="mute sm">Je höher der Balken, desto mehr Kilometer auf den Ausfahrten. Tipp auf eine Woche.</p></div>
+  ${!hf ? '<p class="note">Die Pulswerte sind Beispiele für eine Schwellen-HF von 160. Fahr bis zum ersten Test so locker, dass du dabei reden kannst.</p>' : ''}
+  ${w.days.map(ride).join('')}<div class="row2"><button class="btn sec" data-a="kw:${i - 1}" ${i ? '' : 'disabled'}>Woche davor</button><button class="btn sec" data-a="kw:${i + 1}" ${i < W.length - 1 ? '' : 'disabled'}>Woche danach</button></div></section>
+  <section><h2>Deine Pulsbereiche</h2>${tests.length ? `<p class="mute">Trag nach jedem Schwellentest den Durchschnittspuls der letzten 20 Minuten ein. Die App rechnet dann alle Pulswerte im Plan um.</p><div>${tests.map(t => `<label class="fld"><span>Test am ${dlong(t.d, { day: 'numeric', month: 'long' })}<span class="mute sm" style="display:block">Schläge pro Minute</span></span><input type="text" inputmode="numeric" id="hf-${t.d}" data-hf="${t.d}" value="${b.hf[t.d] || ''}" placeholder="z. B. 160" autocomplete="off"></label>`).join('')}</div>` : ''}
+  <div class="zn">${[1, 2, 3, 4].map(z => `<div><b>Z${z}</b><span>${Rad.ZN[z]}</span><strong>${Rad.zone(hf || 160, z)}</strong></div>`).join('')}</div>${hf ? '' : '<p class="mute sm">Beispiel für 160</p>'}</section>
+  ${p.notes.length ? `<section><h2>Gut zu wissen</h2><ul class="dots">${p.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></section>` : ''}
+  <button class="btn sec" data-a="imppl">Anderen Plan einspielen</button>${back}</div>`;
+}
+
 // ---------- Einstellungen und Ersteinrichtung ----------
 const secEq = () => `<section><h2>Deine Geräte</h2><div class="chips">${Object.entries(EQ).map(([k, n]) => chip('own:' + k, P().eq[k], n)).join('')}</div><p class="mute sm">Bankdrücken und Kniebeugen mit der Langhantel kommen nur vor, wenn du eine Ablage hast.</p></section>
   ${P().eq.bb || P().eq.db ? `<section><h2>Stange und Scheiben</h2><p class="mute">Damit schlägt die App nur Gewichte vor, die du auflegen kannst.</p><div>${P().eq.bb ? fld('bar', 'Langhantelstange', 'kg', P().bar) : ''}</div>
@@ -234,7 +265,7 @@ const secGoal = () => `<section><h2>Ziel</h2><div class="chips">${chip('goal:mus
   <section><h2>Pausen</h2><div class="chips">${[[.75, 'Kurz'], [1, 'Normal'], [1.35, 'Lang']].map(([v, n]) => chip('rs:' + v, P().rest === v, n)).join('')}</div><p class="mute sm">Schwere Übungen ${Coach.restFor(P(), EXM.bbrow)} s, kleine Übungen ${Coach.restFor(P(), EXM.dbcurl)} s.</p></section>`;
 function vSetup() {
   const k = ui.step;
-  if (!k) return hero('dbohp', 'Dein Krafttraining') + `<div class="in"><p>Sag der App zuerst, welche Geräte und Scheiben du hast und wo du gerade stehst. Danach bekommst du Trainings mit passenden Gewichten.</p><button class="btn" data-a="st:1">Einrichten</button><button class="btn sec" data-a="setupok">Später einrichten</button><button class="lnk" data-a="imp" style="text-align:center">Vorhandene Sicherung einspielen</button><p class="mute sm">Bei Schmerzen hör sofort auf. Mit Vorerkrankungen, besonders an Rücken, Schulter oder Herz, sprich vorher mit einer Ärztin oder einem Arzt.</p></div>`;
+  if (!k) return hero('dbohp', 'Dein Krafttraining') + `<div class="in"><p>Sag der App zuerst, welche Geräte und Scheiben du hast und wo du gerade stehst. Danach bekommst du Trainings mit passenden Gewichten.</p><button class="btn" data-a="st:1">Einrichten</button>${bikeCard()}<button class="btn sec" data-a="setupok">Später einrichten</button><button class="lnk" data-a="imp" style="text-align:center">Vorhandene Sicherung einspielen</button><p class="mute sm">Bei Schmerzen hör sofort auf. Mit Vorerkrankungen, besonders an Rücken, Schulter oder Herz, sprich vorher mit einer Ärztin oder einem Arzt.</p></div>`;
   return `<div class="in"><p class="mute">Schritt ${k} von 3</p>${[secEq, secNow, secGoal][k - 1]()}<div class="row2"><button class="btn sec" data-a="st:${k - 1}">Zurück</button><button class="btn" data-a="${k === 3 ? 'setupok' : 'st:' + (k + 1)}">${k === 3 ? 'Fertig' : 'Weiter'}</button></div></div>`;
 }
 function vProfile() {
@@ -264,11 +295,15 @@ function vSwap(i) {
   return head('Übung tauschen') + `<div class="in"><section><h1>Übung tauschen</h1><p class="mute">Statt ${EXM[it.id].n}. Ganz oben stehen die ähnlichsten Übungen.</p></section>${L.length ? `<div class="list">${L.map(e => { const x = Coach.item(P(), S(), e, it.n); return `<button class="li two" data-a="take:${i}:${e.id}">${thumb(e.id)}<span><b>${e.n}</b><span class="mute">${e.mt}<br>${loadTxt(e, x.w)}, ${repTxt(e, x.r)}</span></span></button>`; }).join('')}</div>` : '<p>Mit den gewählten Geräten gibt es gerade keine Alternative.</p>'}
   ${c.items.length > 1 ? `<button class="btn red" data-a="drop:${i}">Übung ganz weglassen</button>` : ''}</div>`;
 }
-const vImp = () => head('Sicherung einspielen') + `<div class="in"><section><h1>Sicherung einspielen</h1><p>Trainings aus der Sicherung kommen zu deinen vorhandenen dazu. Es wird nichts gelöscht.</p></section>
+const vImp = pl => head(pl ? 'Radplan einspielen' : 'Sicherung einspielen') + `<div class="in"><section><h1>${pl ? 'Radplan einspielen' : 'Sicherung einspielen'}</h1><p>${pl ? 'Wähl die Plandatei aus, zum Beispiel radplan.json in deinen Downloads. Abgehakte Fahrten und dein Puls bleiben erhalten.' : 'Trainings aus der Sicherung kommen zu deinen vorhandenen dazu. Es wird nichts gelöscht.'}</p></section>
   ${Store.native ? '<button class="btn" data-a="impfile">Datei auswählen</button>' : '<label class="btn" style="text-align:center;cursor:pointer">Datei auswählen<input type="file" id="impf" accept=".json,application/json,text/plain" style="position:absolute;opacity:0;width:1px;height:1px"></label>'}
   <section><label for="imptx"><b>Oder kopierten Text einfügen</b></label><textarea id="imptx" rows="5" style="width:100%;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:inherit;font:16px/1.4 monospace;padding:10px"></textarea><button class="btn sec" data-a="imptext">Text übernehmen</button></section></div>`;
 function takeIn(t) {
-  try { const r = Store.importText(t); sheet = null; renderSheet(); render(true); toast(r.n || r.prof ? `Übernommen: ${r.n} ${r.n === 1 ? 'Training' : 'Trainings'}${r.prof ? ' und deine Einstellungen' : ''}.` : 'Alles aus dieser Sicherung ist schon da.'); }
+  try {
+    const j = JSON.parse(t);
+    if (j?.app === 'kraft-radplan') { st.bike.plan = Rad.parse(j); Store.saveBike(); sheet = null; renderSheet(); ui.tab = 'train'; ui.bike = true; ui.kw = null; render(true); return toast('Dein Radplan ist eingespielt.'); }
+  } catch { return toast('Diese Datei passt nicht zur App.'); }
+  try { const r = Store.importText(t); sheet = null; renderSheet(); render(true); toast(r.n || r.prof || r.bike ? `Übernommen: ${r.n} ${r.n === 1 ? 'Training' : 'Trainings'}${r.prof ? ', deine Einstellungen' : ''}${r.bike ? ', dein Radtraining' : ''}.` : 'Alles aus dieser Sicherung ist schon da.'); }
   catch { toast('Das ist keine gültige Sicherung dieser App.'); }
 }
 const expName = () => { const d = new Date(); return `kraft-training-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`; };
@@ -276,7 +311,7 @@ const expName = () => { const d = new Date(); return `kraft-training-${d.getFull
 window.appImported = t => takeIn(t);
 window.appExported = ok => toast(ok ? 'Sicherung gespeichert.' : 'Die Sicherung konnte nicht gespeichert werden.');
 window.appBack = () => {
-  if (sheet) act.close(); else if (A()) act.quit(); else if (ui.sum) act.sumok(); else if (!P().ready && ui.step) act.st(ui.step - 1); else if (P().ready && ui.tab !== 'train') act.tab('train'); else if (ui.plan) act.unplan(); else return false;
+  if (sheet) act.close(); else if (A()) act.quit(); else if (ui.sum) act.sumok(); else if (!P().ready && ui.step) act.st(ui.step - 1); else if (P().ready && ui.tab !== 'train') act.tab('train'); else if (ui.bike) act.bikeoff(); else if (ui.plan) act.unplan(); else return false;
   return true;
 };
 // Web-App: Die Zurück-Taste schließt zuerst Fenster und Ansichten, erst danach die App
@@ -287,12 +322,12 @@ if (Store.web) {
 }
 const vQuit = () => `<div class="in"><h1>Training beenden?</h1><p>Abgehakte Sätze werden gespeichert und zählen für die nächste Steigerung.</p><button class="btn" data-a="close">Weiter trainieren</button><button class="btn sec" data-a="finish">Beenden und speichern</button><button class="btn red" data-a="discard">Training verwerfen</button></div>`;
 
-function renderSheet(top) { const s = $('#sheet'); s.className = sheet ? 'sheet' : ''; s.innerHTML = !sheet ? '' : sheet[0] === 'info' ? vInfo(sheet[1]) : sheet[0] === 'swap' ? vSwap(sheet[1]) : sheet[0] === 'imp' ? vImp() : vQuit(); if (top) s.scrollTop = 0; }
+function renderSheet(top) { const s = $('#sheet'); s.className = sheet ? 'sheet' : ''; s.innerHTML = !sheet ? '' : sheet[0] === 'info' ? vInfo(sheet[1]) : sheet[0] === 'swap' ? vSwap(sheet[1]) : sheet[0] === 'imp' ? vImp(sheet[1]) : vQuit(); if (top) s.scrollTop = 0; }
 let lastView = '';
 function render(top) {
   const a = A(), m = $('#main'); window.Native?.keepAwake(!!a);
-  const v = a ? (a.phase === 'lift' ? vLift() : vMob()) : ui.sum ? vSum() : ui.tab === 'train' ? (ui.plan ? vPlan() : vHome()) : { book: vBook, log: vHist, prof: vProfile }[ui.tab]();
-  const y = m.scrollTop, open = [...m.querySelectorAll('details')].map(d => d.open), key = a ? a.phase + a.idx : ui.tab + !!ui.plan + ui.step;
+  const v = a ? (a.phase === 'lift' ? vLift() : vMob()) : ui.sum ? vSum() : ui.tab === 'train' ? (ui.bike ? vBike() : ui.plan ? vPlan() : vHome()) : { book: vBook, log: vHist, prof: vProfile }[ui.tab]();
+  const y = m.scrollTop, open = [...m.querySelectorAll('details')].map(d => d.open), key = a ? a.phase + a.idx : ui.tab + !!ui.plan + ui.step + !!ui.bike;
   m.innerHTML = v; if (!top && key === lastView) { m.querySelectorAll('details').forEach((d, i) => d.open = open[i]); m.scrollTop = y; } else m.scrollTop = 0; lastView = key;
   $('#rest').innerHTML = vRest(); lastS = null; tick();
   const nav = $('#nav'); nav.hidden = !!a || !!ui.sum || !P().ready; nav.style.display = nav.hidden ? 'none' : '';
@@ -304,7 +339,7 @@ function toast(t, undo) { $('#live').innerHTML = `<div class="toast">${t}${undo 
 // ---------- Aktionen ----------
 const save = () => { Store.saveProfile(); render(); };
 const act = {
-  tab(k) { ui.tab = k; render(true); }, cat(k) { ui.cat = k; render(true); },
+  tab(k) { ui.tab = k; ui.bike = false; render(true); }, cat(k) { ui.cat = k; render(true); },
   focus(k) { const f = ui.focus; ui.focus = f.includes(k) ? f.filter(x => x !== k) : k === 'full' ? ['full'] : [...f.filter(x => x !== 'full'), k]; keepUi(); render(); },
   min(m) { ui.min = +m; keepUi(); render(); }, eq(k) { const e = eqNow(); e[k] = e[k] ? 0 : 1; ui.eq = e; keepUi(); render(); },
   plan() { const e = eqNow(); e.rack = P().eq.rack; ui.plan = Coach.plan(P(), S(), { focus: ui.focus, min: ui.min, eq: e }); keepUi(); render(true); }, unplan() { ui.plan = null; keepUi(); render(true); },
@@ -331,6 +366,15 @@ const act = {
   goal(g) { P().goal = g; save(); }, rs(v) { P().rest = +v; save(); }, snd() { P().sound = P().sound ? 0 : 1; save(); if (P().sound) { wakeAudio(); gong(); } },
   off(id) { if (P().off[id]) delete P().off[id]; else P().off[id] = 1; save(); renderSheet(); }, on(id) { delete P().off[id]; save(); },
   st(k) { ui.step = +k; render(true); }, setupok() { P().ready = true; ui.step = 0; Store.saveProfile(); render(true); },
+  bike() { ui.bike = true; ui.kw = null; render(true); }, bikeoff() { ui.bike = false; render(true); }, imppl() { sheet = ['imp', 1]; renderSheet(true); },
+  kw(i) { const n = Rad.weeks(st.bike.plan).length; ui.kw = Math.max(0, Math.min(n - 1, +i)); render(); },
+  ride(d) { const b = st.bike; if (b.done[d]) delete b.done[d]; else b.done[d] = 1; ui.kw = ui.kw ?? wkNow(); Store.saveBike(); render(); },
+  bikekraft() {
+    wakeAudio(); const items = ['squat', 'lunge', 'calf', 'bridge', 'plank'].map(i => ({ ...Coach.item(P(), S(), EXM[i], 2) })), f = ['legs', 'abs'];
+    for (const i of items) i.rest = 45;
+    st.active = { id: 't' + Date.now().toString(36), start: Date.now(), focus: f, eq: eqNow(), items, warm: [], cool: Coach.routine('cool', f, S()), idx: 0, phase: 'lift', timer: null };
+    Store.saveActive(); awake(); render(true);
+  },
   async exp() {
     if (window.Native) return Native.exportFile(expName(), Store.exportText());
     if (Store.web) { const l = document.createElement('a'), u = URL.createObjectURL(new Blob([Store.exportText()], { type: 'application/json' })); l.href = u; l.download = expName(); document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); return toast('Sicherung wird heruntergeladen.'); }
@@ -345,6 +389,11 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheet) act
 document.addEventListener('change', e => {
   if (e.target.id === 'impf') { e.target.files[0]?.text().then(takeIn); return; }
   if (e.target.id === 'histsel') { ui.hist = e.target.value; ui.chartI = null; return render(); }
+  if (e.target.dataset?.hf) {
+    const d = e.target.dataset.hf, x = e.target.value.trim(), v = Math.round(num(x));
+    if (!x) delete st.bike.hf[d]; else if (v >= 100 && v <= 220) st.bike.hf[d] = v; else { e.target.value = st.bike.hf[d] || ''; return toast('Bitte einen Puls zwischen 100 und 220 eintragen.'); }
+    Store.saveBike(); return render();
+  }
   const k = e.target.dataset?.c; if (!k) return; const raw = e.target.value.trim(), v = num(raw), p = P();
   if (k === 'fixed') p.fixed = raw || '2';
   else if (k === 'bar' || k === 'handle') { if (v == null || v < 0 || v > 40) { e.target.value = kg(p[k]); return toast('Bitte eine Zahl zwischen 0 und 40 eintragen.'); } p[k] = v; }
@@ -353,7 +402,9 @@ document.addEventListener('change', e => {
   Store.saveProfile();
 });
 Store.on = w => { if (w === 'status' || (w === 'ready' && booted)) { const s = $('#sync'); if (s) s.textContent = syncTxt(); return; } if (!booted) { if (w === 'ready' || P().ready) boot(); return; } if (!document.activeElement?.matches('input')) render(); };
-function boot() { if (booted) return; booted = true; render(true); if (A()) awake(); }
+// Private Vorschau: ein beiliegender Plan wird angezeigt, solange keiner eingespielt ist
+async function preload() { if (!window.KRAFT_PLAN || st.bike.plan) return; try { const p = Rad.parse(await (await fetch(window.KRAFT_PLAN)).json()); if (!st.bike.plan) { st.bike.plan = p; render(); } } catch {} }
+function boot() { if (booted) return; booted = true; preload(); render(true); if (A()) awake(); }
 function begin(d) { if (d?.tab) Object.assign(ui, d); if (P().ready || A()) boot(); else setTimeout(boot, 8000); Store.connect(); requestAnimationFrame(frame); }
 window.claude?.hot?.snapshot?.(() => ({ tab: ui.tab, step: ui.step, cat: ui.cat, sum: ui.sum }));
 if (window.claude?.hot?.ready) claude.hot.ready(begin); else begin(window.claude?.hot?.data);

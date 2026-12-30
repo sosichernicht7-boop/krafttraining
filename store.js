@@ -1,6 +1,6 @@
 /* Speicher: sofort im Browser, zusätzlich im privaten Bereich der Artifact-Datenbank. Neuester Stand (u) gewinnt. */
 const Store = (() => {
-  const KEY = 'kraft-v1', st = { profile: Coach.defaults(), active: null, sessions: {}, dirty: {} };
+  const KEY = 'kraft-v1', st = { profile: Coach.defaults(), active: null, sessions: {}, dirty: {}, bike: { u: 0, plan: null, hf: {}, done: {} } };
   const N = window.Native; // nur in der Android-App vorhanden
   let db = null, uid = null, remote = 'wait', onchange = () => {}, busy = false, got = { root: false, ses: false }, timer;
   try { const j = JSON.parse((N && N.load()) || localStorage.getItem(KEY)); if (j) { Object.assign(st, j); st.profile = { ...Coach.defaults(), ...j.profile }; } } catch {}
@@ -12,7 +12,7 @@ const Store = (() => {
     try {
       for (const k of Object.keys(st.dirty)) {
         const v = st.dirty[k], s = k.startsWith('s:') ? k.slice(2) : null;
-        const body = s ? st.sessions[s] : k === 'profile' ? st.profile : (st.active || { u: v, none: true });
+        const body = s ? st.sessions[s] : k === 'profile' ? st.profile : k === 'bike' ? st.bike : (st.active || { u: v, none: true });
         if (body) await (s ? ses().doc(s) : root().doc(k)).set(JSON.parse(JSON.stringify(body)));
         if (st.dirty[k] === v) delete st.dirty[k]; local();
       }
@@ -31,6 +31,7 @@ const Store = (() => {
         for (const d of q.docs) {
           const v = d.data(); if (!v) continue;
           if (d.id === 'profile' && (v.u || 0) > (st.profile.u || 0)) { st.profile = { ...Coach.defaults(), ...structuredClone(v) }; ch = true; }
+          if (d.id === 'bike' && (v.u || 0) > (st.bike.u || 0)) { st.bike = { ...Rad.clean(v), u: v.u }; ch = true; }
           if (d.id === 'active' && (v.u || 0) > (st.active?.u || st.activeU || 0)) { st.activeU = v.u; st.active = v.none ? null : structuredClone(v); ch = true; }
         }
         if (ch) { local(); onchange('data'); }
@@ -46,7 +47,8 @@ const Store = (() => {
   }
   // ---------- Sicherung ----------
   const n0 = (v, max) => { v = Number(v); return isFinite(v) ? Math.max(0, Math.min(max, v)) : 0; };
-  function exportText() { return JSON.stringify({ app: 'kraft-training', v: 1, saved: Date.now(), profile: st.profile, sessions: Object.values(st.sessions).filter(s => !s.del) }); }
+  function saveBike() { st.bike.u = Date.now(); mark('bike'); }
+  function exportText() { return JSON.stringify({ app: 'kraft-training', v: 1, saved: Date.now(), profile: st.profile, bike: st.bike, sessions: Object.values(st.sessions).filter(s => !s.del) }); }
   // liest eine Sicherung, übernimmt nur bekannte Felder und führt Trainings zusammen; wirft bei fremdem Inhalt
   function importText(t) {
     const j = JSON.parse(t); if (j?.app !== 'kraft-training' || !Array.isArray(j.sessions)) throw new Error('Keine Sicherung');
@@ -70,10 +72,14 @@ const Store = (() => {
       d.goal = q.goal === 'strength' ? 'strength' : 'muscle'; d.rest = [.75, 1, 1.35].includes(q.rest) ? q.rest : 1; d.sound = q.sound ? 1 : 0; d.ready = true;
       st.profile = d; d.u = Date.now(); mark('profile'); prof = true;
     }
-    return { n, prof };
+    let bike = false; const B = Rad.clean(j.bike), nb = st.bike;
+    if (B.plan && !nb.plan) { nb.plan = B.plan; bike = true; }
+    for (const [k, o] of [['hf', B.hf], ['done', B.done]]) for (const d in o) if (!(d in nb[k])) { nb[k][d] = o[d]; bike = true; }
+    if (bike) saveBike();
+    return { n, prof, bike };
   }
   return {
-    exportText, importText, native: !!N, web: !!window.KRAFT_WEB, st, connect, flush, set on(f) { onchange = f; }, get remote() { return remote; }, localOk: local,
+    exportText, importText, saveBike, native: !!N, web: !!window.KRAFT_WEB, st, connect, flush, set on(f) { onchange = f; }, get remote() { return remote; }, localOk: local,
     list: () => Object.values(st.sessions).filter(s => !s.del).sort((a, b) => a.end - b.end),
     saveProfile() { st.profile.u = Date.now(); mark('profile'); },
     saveActive() { if (st.active) st.active.u = Date.now(); st.activeU = Date.now(); mark('active'); },

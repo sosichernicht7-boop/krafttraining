@@ -20,5 +20,5 @@ if (!window.CSS || !CSS.supports('color', 'light-dark(#fff,#000)')) document.bod
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { const u = () => { if (!document.hidden) r.update().catch(() => {}); }; u(); document.addEventListener('visibilitychange', u); }).catch(() => {});
 navigator.storage?.persist?.().catch(() => {});
 </script>
-<script src="figures.js"></script><script src="exercises.js"></script><script src="mobility.js"></script><script src="coach.js"></script><script src="store.js"></script><script src="app.js"></script>
+<script src="figures.js"></script><script src="exercises.js"></script><script src="mobility.js"></script><script src="coach.js"></script><script src="rad.js"></script><script src="store.js"></script><script src="app.js"></script>
 </body></html>

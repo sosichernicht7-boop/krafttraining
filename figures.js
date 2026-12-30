@@ -52,6 +52,11 @@ const Fig = (() => {
     hang: (x, y) => rect(x - 26, -22, 5, y + 22, 'var(--iron)') + rect(x - 26, y - 2.5, 28, 4, 'var(--iron)') + circ([x, y], 4, 'var(--steel)'),
     bar: y => rect(40, -22, 6, 227, 'var(--iron)') + rect(194, -22, 6, 227, 'var(--iron)') + rect(40, y - 2.5, 160, 5, 'var(--steel)', 2),
     wall: (x, w) => rect(x, -22, w, 227, 'var(--wall)'),
+    bike: a => {
+      const B = [116, 170], R = [66, 171], F = [184, 171], S = [97, 116], K = [168, 118], q = [B[0] + 13 * Math.cos(a), B[1] + 13 * Math.sin(a)], z = [2 * B[0] - q[0], 2 * B[1] - q[1]], C = 'var(--plate)';
+      const w = c => circ(c, 32, 'none', 'stroke="var(--iron)" stroke-width="4"') + [0, 1, 2, 3].map(i => { const t = a + i * Math.PI / 4, d = [31 * Math.cos(t), 31 * Math.sin(t)]; return line([add(c, d), add(c, mul(d, -1))], .8, 'var(--steel)'); }).join('') + circ(c, 3.5, 'var(--iron)');
+      return w(R) + w(F) + line([B, z], 4, 'var(--steel)') + line([R, B, K, S, R], 4.5, C) + line([S, B], 4.5, C) + line([K, F], 4.5, 'var(--iron)') + line([S, [95, 111]], 4, 'var(--iron)') + line([[86, 111], [104, 111]], 6, 'var(--iron)') + line([K, [167, 111], [176, 111], [181, 117], [176, 124]], 4, 'var(--iron)') + circ(B, 8, 'none', 'stroke="var(--iron)" stroke-width="3"') + line([B, q], 4, 'var(--steel)') + line([add(q, [-6, 0]), add(q, [6, 0])], 4, 'var(--iron)');
+    },
     mat: (a, b) => rect(a, 203, b - a, 4, 'var(--pad)', 2)
   };
   const joint = (j, k) => ({
@@ -131,7 +136,7 @@ const Fig = (() => {
     return p;
   }
   function inner(ex, p, opt = {}) {
-    const { o, j } = body(ex, p, opt); const pr = opt.wrong && ex.wp ? ex.wp : ex.props || [];
+    const { o, j } = body(ex, p, opt); const pr = opt.props || (opt.wrong && ex.wp) ? opt.props || ex.wp : ex.props || [];
     let s = rect(-900, 205, 2040, 600, 'var(--floor)') + rect(-900, 205, 2040, 2.5, 'var(--floorline)') + pr.map(([k, ...a]) => props[k](...a)).join('') + o;
     if (opt.wrong && ex.f) { const c = joint(j, ex.f[0][0]); s += circ(c, 19, 'none', 'stroke="var(--bad)" stroke-width="4"'); }
     if (opt.dots) spread(ex.pos.map(([k]) => joint(j, k))).forEach((c, i) => { s += circ(c, 8.5, 'var(--dot)', 'stroke="var(--dotline)" stroke-width="2"') + `<text x="${r1(c[0])}" y="${r1(c[1] + 4)}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--dotline)">${i + 1}</text>`; });
