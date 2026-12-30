@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<title>Kraft Training App</title>
+<meta name="description" content="Krafttraining mit Übungsbildern, Pausentimer und Gewichtssteigerung.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" media="(prefers-color-scheme:light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme:dark)" content="#0d1424">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="app.css"></head>
+<body>
+<main id="main"><div class="in"><h1>Kraft Training App</h1><p>Dein Training wird geladen …</p></div></main>
+<div id="rest"></div><nav id="nav" hidden></nav><div id="sheet"></div><div id="live" aria-live="polite"></div>
+<script>
+window.KRAFT_WEB = true;
+if (!window.CSS || !CSS.supports('color', 'light-dark(#fff,#000)')) document.body.innerHTML = '<p style="padding:24px;font:18px sans-serif">Bitte aktualisiere Chrome im Play Store und öffne die App danach neu.</p>';
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { const u = () => { if (!document.hidden) r.update().catch(() => {}); }; u(); document.addEventListener('visibilitychange', u); }).catch(() => {});
+navigator.storage?.persist?.().catch(() => {});
+</script>
+<script src="figures.js"></script><script src="exercises.js"></script><script src="mobility.js"></script><script src="coach.js"></script><script src="store.js"></script><script src="app.js"></script>
+</body></html>
